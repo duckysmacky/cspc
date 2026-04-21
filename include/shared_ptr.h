@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 /**
  * @brief Reference-counted smart pointer for heap-allocated objects
@@ -145,7 +146,7 @@ void sptr_delete(shared_ptr* self);
 
 #if defined(__GNUC__) || defined(__clang__)
 	/** Cleanup attribute used to call `sp_delete()` automatically. */
-	#define _auto_sp_delete_ __attribute__((cleanup(sptr_delete)))
+	#define _auto_sptr_delete_ __attribute__((cleanup(sptr_delete)))
 
 	/**
 	 * @brief An automatically cleaned-up shared pointer (`shared_ptr`) type
@@ -153,10 +154,142 @@ void sptr_delete(shared_ptr* self);
 	 * Variables declared with `auto_shared_ptr` type are passed to `sp_delete()` 
 	 * when they leave scope on GCC- and Clang-compatible compilers.
 	 */
-	#define auto_shared_ptr _auto_sp_delete_ shared_ptr
+	#define auto_shared_ptr _auto_sptr_delete_ shared_ptr
 #else
-	#define _auto_sp_delete_
+	#define _auto_sptr_delete_
 	#define auto_shared_ptr shared_ptr
 #endif
 
-#endif
+/**
+ * @brief Macro for easier type-specific shared pointer type name generation
+ * 
+ * Create a new type name by appending `_sptr` suffix to the given type name. 
+ * For example, `T_SPTR(int)` will expand to `int_sptr`
+ */
+#define T_SPTR(TYPE) TYPE##_sptr
+
+/**
+ * @brief Macro for declaring type-specific shared pointer type
+ * 
+ * This macro generates a new struct type with the same layout as `shared_ptr`, but
+ * with the `ptr` field typed as a pointer to the specified type. The scruct name
+ * will follow `<TYPE>_sptr` convention. 
+ * 
+ * For example, `decl_shared_ptr_t(int)` will generate a struct `int_sptr`
+ * with `int* ptr` field.
+ * 
+ * @param TYPE The type to create a shared pointer for
+ */
+#define decl_shared_ptr_t(TYPE)                               \
+	typedef struct T_SPTR(TYPE) {                             \
+		TYPE* ptr;                                            \
+		int* _ref_count;                                      \
+		const size_t size;                                    \
+		const bool _is_combined;                              \
+	} T_SPTR(TYPE);                                           \
+
+/**
+ * @brief Macros for declaring type-specific shared pointer functions
+ * 
+ * This macro generates a set of function declarations for a type-specific shared 
+ * pointer. The generated functions will have type-specific signatures, but their
+ * definitions will internally call the generic `shared_ptr` functions with appropriate
+ * casting.
+ * 
+ * It is recommended to be placed in a `.h` header file, while the corresponding
+ * `def_shared_ptr_f` macro should be placed in a `.c` source file to provide the
+ * function definitions.
+ * 
+ * `decl_shared_ptr_t(TYPE)` must have been used before to declare the
+ * type-specific shared pointer struct for the same type
+ * 
+ * @param TYPE The type to create a `shared_ptr` function declarations for
+ */
+#define decl_shared_ptr_f(TYPE)                               \
+	T_SPTR(TYPE) make_shared_##TYPE(TYPE value);              \
+	T_SPTR(TYPE) into_shared_##TYPE(TYPE* value);             \
+	T_SPTR(TYPE) TYPE##_sptr_from_sptr(shared_ptr sptr);      \
+	T_SPTR(TYPE) TYPE##_sptr_copy(T_SPTR(TYPE)* self);        \
+	T_SPTR(TYPE) TYPE##_sptr_move(T_SPTR(TYPE)* self);        \
+	bool         TYPE##_sptr_is_valid(T_SPTR(TYPE)* self);    \
+	void         TYPE##_sptr_delete(T_SPTR(TYPE)* self);
+
+/**
+ * @brief Macro for defining type-specific shared pointer functions
+ * 
+ * This macro generates a set of type-specific wrapper functions around the generic
+ * `shared_ptr` functions. The generated functions will have type-specific signatures
+ * and will internally call the generic functions with appropriate casting.
+ * 
+ * This macro should be used together with `decl_shared_ptr_t` and `decl_shared_ptr_f` 
+ * to create a complete type-specific shared pointer implementation for a given type. 
+ * It is recommended to be placed in a `.c` source file, while the corresponding 
+ * `decl_shared_ptr_t` and `decl_shared_ptr_f` macros should be placed in a `.h`
+ * header file
+ * 
+ * `decl_shared_ptr_t(TYPE)` must have been used before to declare the type-specific 
+ * shared pointer struct for the same type. `decl_shared_ptr_f(TYPE)`  prefferably
+ * must have been used before to declare the type-specific shared pointer functions.
+ * 
+ * @param TYPE The type to create a `shared_ptr` function definitions for
+ */
+#define def_shared_ptr_f(TYPE)                                            \
+	inline T_SPTR(TYPE) TYPE##_sptr_from_sptr(shared_ptr sptr)            \
+	{                                                                     \
+		T_SPTR(TYPE) typed;                                               \
+		memcpy(&typed, &sptr, sizeof(typed));                             \
+		return typed;                                                     \
+	}                                                                     \
+                                                                          \
+	inline T_SPTR(TYPE) make_shared_##TYPE(TYPE value)                    \
+	{                                                                     \
+		return TYPE##_sptr_from_sptr(make_shared(&value, sizeof(TYPE)));  \
+	}                                                                     \
+                                                                          \
+	inline T_SPTR(TYPE) into_shared_##TYPE(TYPE* value)                   \
+	{                                                                     \
+		return TYPE##_sptr_from_sptr(into_shared(value, sizeof(TYPE)));   \
+	}                                                                     \
+                                                                          \
+	inline T_SPTR(TYPE) TYPE##_sptr_copy(T_SPTR(TYPE)* self)              \
+	{                                                                     \
+		return TYPE##_sptr_from_sptr(sptr_copy((shared_ptr*) self));      \
+	}                                                                     \
+                                                                          \
+	inline T_SPTR(TYPE) TYPE##_sptr_move(T_SPTR(TYPE)* self)              \
+	{                                                                     \
+		return TYPE##_sptr_from_sptr(sptr_move((shared_ptr*) self));      \
+	}                                                                     \
+                                                                          \
+	inline bool TYPE##_sptr_is_valid(T_SPTR(TYPE)* self)                  \
+	{                                                                     \
+		return sptr_is_valid((shared_ptr*) self);                         \
+	}                                                                     \
+                                                                          \
+	inline void TYPE##_sptr_delete(T_SPTR(TYPE)* self)                    \
+	{                                                                     \
+		sptr_delete((shared_ptr*) self);                                  \
+	}
+
+/**
+ * @brief Macro for declaring a complete type-specific shared pointer implementation
+ * 
+ * This macro generates a complete type-specific shared pointer implementation for
+ * a given type, including the struct definition and all associated functions. 
+ * 
+ * This macro generates a new struct type with the same layout as `shared_ptr`, but
+ * with the `ptr` field typed as a pointer to the specified type. The scruct name
+ * will follow `<TYPE>_sptr` convention. 
+ * 
+ * It also generates a set of type-specific wrapper functions around the generic
+ * `shared_ptr` functions. The generated functions will have type-specific signatures
+ * and will internally call the generic functions with appropriate casting.
+ * 
+ * @param TYPE The type to create a `shared_ptr` implementation for
+ */
+#define decl_shared_ptr(TYPE) \
+	decl_shared_ptr_t(TYPE)   \
+	decl_shared_ptr_f(TYPE)   \
+	def_shared_ptr_f(TYPE)
+
+#endif // SHARED_PTR_H
