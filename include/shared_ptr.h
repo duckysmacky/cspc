@@ -104,7 +104,7 @@ shared_ptr into_shared(void* ptr, size_t value_size);
  * @param self Pointer to self
  * @return A new shared pointer instance sharing the same ownership
  */
-shared_ptr sp_copy(shared_ptr* self);
+shared_ptr sptr_copy(shared_ptr* self);
 
 /**
  * @brief Transfer the smart pointer handle without changing ownership count
@@ -119,7 +119,7 @@ shared_ptr sp_copy(shared_ptr* self);
  * @param self Pointer to self
  * @return The moved shared pointer
  */
-shared_ptr sp_move(shared_ptr* self);
+shared_ptr sptr_move(shared_ptr* self);
 
 /**
  * @brief Check whether a shared pointer is considered valid
@@ -127,7 +127,7 @@ shared_ptr sp_move(shared_ptr* self);
  * @param self Pointer to self
  * @return Whether the shared pointer is considered valid
  */
-bool sp_is_valid(shared_ptr* self);
+bool sptr_is_valid(shared_ptr* self);
 
 /**
  * @brief Release one owner of the managed object
@@ -141,11 +141,11 @@ bool sp_is_valid(shared_ptr* self);
  *
  * @param self Pointer to self
  */
-void sp_delete(shared_ptr* self);
+void sptr_delete(shared_ptr* self);
 
 #if defined(__GNUC__) || defined(__clang__)
 	/** Cleanup attribute used to call `sp_delete()` automatically. */
-	#define _auto_sp_delete_ __attribute__((cleanup(sp_delete)))
+	#define _auto_sp_delete_ __attribute__((cleanup(sptr_delete)))
 
 	/**
 	 * @brief An automatically cleaned-up shared pointer (`shared_ptr`) type

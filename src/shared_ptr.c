@@ -15,14 +15,14 @@ shared_ptr make_shared(void* value, size_t value_size)
 	{
 		fprintf(stderr, "Memory allocation for shared_ptr failed\n");
 
-		shared_ptr sp = {
+		shared_ptr sptr = {
 			.ptr = NULL,
 			._ref_count = NULL,
 			.size = 0,
 			._is_combined = false
 		};
 
-		return sp;
+		return sptr;
 	}
 
 	memcpy(mem, value, value_size);
@@ -30,14 +30,14 @@ shared_ptr make_shared(void* value, size_t value_size)
 	int* ref_count = (int*)((char*)(mem) + value_size + padding);
 	*ref_count = 1;
 
-	shared_ptr sp = {
+	shared_ptr sptr = {
 		.ptr = mem,
 		._ref_count = ref_count,
 		.size = value_size,
 		._is_combined = true
 	};
 
-	return sp;
+	return sptr;
 }
 
 shared_ptr into_shared(void* ptr, size_t value_size)
@@ -48,35 +48,35 @@ shared_ptr into_shared(void* ptr, size_t value_size)
 	{
 		fprintf(stderr, "Memory allocation for ref_count failed\n");
 
-		shared_ptr sp = {
+		shared_ptr sptr = {
 			.ptr = NULL,
 			._ref_count = NULL,
 			.size = 0,
 			._is_combined = false
 		};
 
-		return sp;
+		return sptr;
 	}
 
 	*ref_count = 1;
 
-	shared_ptr sp = {
+	shared_ptr sptr = {
 		.ptr = ptr,
 		._ref_count = ref_count,
 		.size = value_size,
 		._is_combined = false
 	};
 
-	return sp;
+	return sptr;
 }
 
-shared_ptr sp_copy(shared_ptr* self)
+shared_ptr sptr_copy(shared_ptr* self)
 {
 	*(self->_ref_count) += 1;
 	return *self;
 }
 
-shared_ptr sp_move(shared_ptr* self)
+shared_ptr sptr_move(shared_ptr* self)
 {
 	shared_ptr temp = *self;
 	self->ptr = NULL;
@@ -84,7 +84,7 @@ shared_ptr sp_move(shared_ptr* self)
 	return temp;
 }
 
-bool sp_is_valid(shared_ptr* self)
+bool sptr_is_valid(shared_ptr* self)
 {
 	return self->ptr != NULL
 		&& self->_ref_count != NULL
@@ -92,7 +92,7 @@ bool sp_is_valid(shared_ptr* self)
 		&& self->size != 0;
 }
 
-void sp_delete(shared_ptr* self)
+void sptr_delete(shared_ptr* self)
 {
 	if (self->_ref_count == NULL) return;
 
